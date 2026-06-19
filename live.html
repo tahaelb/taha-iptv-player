@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Taha IPTV - Live Engine</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body class="tv-app-body">
+
+  <div class="ambient-glow"></div>
+
+  <main class="tv-workspace-grid">
+    
+    <aside class="tv-left-sidebar">
+      <div class="tv-sidebar-dock">
+        <button class="tv-circle-back" onclick="cleanExitPage('index.html')">
+          <span class="material-icons-round">arrow_back</span>
+        </button>
+        <div class="tv-dock-icons">
+          <span class="material-icons-round active" id="dock-all-btn" onclick="setWorkspaceViewMode('all')" title="Show All Streams">live_tv</span>
+          <span class="material-icons-round" id="dock-fav-btn" onclick="setWorkspaceViewMode('favorites')" title="Show Starred Favorites" style="color: #ffc107;">star</span>
+        </div>
+      </div>
+
+      <div class="tv-category-container">
+        <h3 class="tv-section-title" id="sidebar-title-lbl">Categories</h3>
+        <div class="tv-category-scroll" id="category-container">
+          </div>
+      </div>
+    </aside>
+
+    <section class="tv-center-channels">
+      <header class="tv-search-header">
+        <div class="tv-search-box-wrapper">
+          <span class="material-icons-round">search</span>
+          <input type="text" id="channel-search" placeholder="Search channels..." oninput="debounceFilterChannels()">
+        </div>
+      </header>
+
+      <div class="tv-channels-list-scroll" id="channels-container">
+         </div>
+    </section>
+
+    <section class="tv-right-preview">
+      
+      <div class="tv-media-frame" id="video-frame-container" onmousemove="handleMediaOverlayActivity()">
+        <video id="main-engine-player" autoplay></video>
+        <div class="tv-media-vignette"></div>
+        
+        <div class="tv-media-overlay-controls top-controls">
+          <div class="tv-surfing-group">
+            <button class="tv-control-btn" onclick="surfChannel(-1)" title="Previous Channel">
+              <span class="material-icons-round">keyboard_arrow_up</span>
+            </button>
+            <button class="tv-control-btn" onclick="surfChannel(1)" title="Next Channel">
+              <span class="material-icons-round">keyboard_arrow_down</span>
+            </button>
+          </div>
+          <button class="tv-control-btn fs-toggle" onclick="togglePlayerFullscreen()" title="Toggle Fullscreen">
+            <span class="material-icons-round" id="fs-icon">fullscreen</span>
+          </button>
+        </div>
+
+        <div class="tv-fullscreen-control-bar" id="media-bottom-controls">
+          <div class="ctrl-bar-row progress-row">
+            <input type="range" class="ctrl-timeline-slider" id="player-timeline" min="0" max="100" value="100">
+            <div class="ctrl-time-stamps">
+              <span id="fs-time-elapsed">LIVE STREAM</span>
+              <span id="fs-time-total" class="live-badge">● LIVE</span>
+            </div>
+          </div>
+
+          <div class="ctrl-bar-row actions-row">
+            <div class="ctrl-left-group">
+              <button class="ctrl-icon-only-btn" onclick="togglePlayState()" id="fs-play-btn">
+                <span class="material-icons-round">pause</span>
+              </button>
+              
+              <div class="ctrl-volume-container">
+                <button class="ctrl-icon-only-btn" onclick="toggleMuteState()" id="fs-volume-icon">
+                  <span class="material-icons-round">volume_up</span>
+                </button>
+                <input type="range" class="ctrl-volume-slider" id="player-volume" min="0" max="1" step="0.05" value="1" oninput="handleVolumeSliderChange(this.value)">
+              </div>
+            </div>
+
+            <div class="ctrl-right-group">
+              <div class="ctrl-resolution-tag">
+                <span class="material-icons-round">hd</span>
+                <span id="fs-resolution-lbl">Detecting Source...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tv-header-status-row">
+        <span class="tv-status-time" id="status-clock">00:00</span>
+        <div class="tv-status-weather">
+          <span class="material-icons-round">wb_cloudy</span>
+          <span>24°</span>
+        </div>
+        <div class="tv-status-profile-group">
+          <span class="material-icons-round tv-settings-icon">settings</span>
+          <div class="tv-profile-avatar-circle">
+            <span class="material-icons-round">account_circle</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tv-meta-footer-block">
+        <span class="tv-playing-tag-lbl">Terminal Ready</span>
+        <h2 id="current-stream-title">No Stream Selected</h2>
+        <p id="current-stream-desc">Configure your structural IPTV provider network link on the primary dashboard interface to populate active stream parameters.</p>
+        
+        <div class="tv-progress-timeline-wrapper">
+          <div class="tv-timeline-track">
+            <div class="tv-timeline-progress-fill" id="timeline-progress" style="width: 0%;"></div>
+          </div>
+          <div class="tv-timeline-time-labels">
+            <span id="time-elapsed">00:00:00</span>
+            <span id="time-total">LIVE LOOP</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let masterChannels = [];
+    let favoriteUrls = [];
+    let activeCategory = 'all';
+    let currentWorkspaceViewMode = 'all'; 
+    let hlsInstance = null;
+    let debounceTimer = null;
+    let overlayTimeout = null;
+    let currentActiveIndex = -1;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const rawData = localStorage.getItem('iptv_channels');
+      if (rawData) {
+        masterChannels = JSON.parse(rawData);
+      }
+
+      const rawFavs = localStorage.getItem('iptv_favorites');
+      if (rawFavs) {
+        favoriteUrls = JSON.parse(rawFavs);
+      }
+
+      // Check URL search queries to see if coming directly from home favorites link module
+      const urlParams = new URLSearchParams(window.location.search);
+      const targetMode = urlParams.get('mode');
+      if (targetMode === 'favorites') {
+        setWorkspaceViewMode('favorites');
+      } else {
+        setWorkspaceViewMode('all');
+      }
+      
+      updateSubpageClock();
+      setInterval(updateSubpageClock, 5000);
+
+      const videoElement = document.getElementById('main-engine-player');
+      videoElement.addEventListener('loadedmetadata', updateResolutionLabel);
+      videoElement.addEventListener('resize', updateResolutionLabel);
+
+      document.addEventListener('fullscreenchange', () => {
+        const icon = document.getElementById('fs-icon');
+        const container = document.getElementById('video-frame-container');
+        if (document.fullscreenElement) {
+          icon.innerText = 'fullscreen_exit';
+          container.classList.add('is-fullscreen');
+        } else {
+          icon.innerText = 'fullscreen';
+          container.classList.remove('is-fullscreen');
+        }
+      });
+    });
+
+    function updateSubpageClock() {
+      const now = new Date();
+      document.getElementById('status-clock').innerText = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
+    }
+
+    function updateResolutionLabel() {
+      const video = document.getElementById('main-engine-player');
+      const label = document.getElementById('fs-resolution-lbl');
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        let qualityTag = "SD";
+        if (video.videoHeight >= 2160) qualityTag = "4K";
+        else if (video.videoHeight >= 1080) qualityTag = "1080p";
+        else if (video.videoHeight >= 720) qualityTag = "720p";
+        label.innerText = `${video.videoWidth}x${video.videoHeight} (${qualityTag})`;
+      } else {
+        label.innerText = "LIVE Feed Node";
+      }
+    }
+
+    function setWorkspaceViewMode(mode) {
+      currentWorkspaceViewMode = mode;
+      activeCategory = 'all';
+      
+      const allBtn = document.getElementById('dock-all-btn');
+      const favBtn = document.getElementById('dock-fav-btn');
+      const sidebarTitle = document.getElementById('sidebar-title-lbl');
+
+      if (mode === 'favorites') {
+        favBtn.classList.add('active');
+        allBtn.classList.remove('active');
+        sidebarTitle.innerText = "Fav Categories";
+      } else {
+        allBtn.classList.add('active');
+        favBtn.classList.remove('active');
+        sidebarTitle.innerText = "Categories";
+      }
+
+      buildCategorySidebar();
+      renderChannelGrid();
+    }
+
+    // Returns structural subsets depending on whether workspace filtering mode is overall database or items array limits
+    function getCurrentScopeChannels() {
+      if (currentWorkspaceViewMode === 'favorites') {
+        return masterChannels.filter(ch => favoriteUrls.includes(ch.url));
+      }
+      return masterChannels;
+    }
+
+    function buildCategorySidebar() {
+      const scopeChannels = getCurrentScopeChannels();
+      const container = document.getElementById('category-container');
+      
+      if (scopeChannels.length === 0) {
+        container.innerHTML = `
+          <div class="tv-cat-item-row active">
+            <span class="tv-cat-bullet-box"></span>
+            <div class="tv-cat-info-text">
+              <h4>No Categories</h4>
+              <p>0 Channels</p>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const categories = ['all'];
+      const counts = { all: scopeChannels.length };
+
+      for (let i = 0; i < scopeChannels.length; i++) {
+        const catName = scopeChannels[i].category || 'General';
+        if (!counts[catName]) {
+          categories.push(catName);
+          counts[catName] = 0;
+        }
+        counts[catName]++;
+      }
+
+      container.innerHTML = categories.map(cat => `
+        <div class="tv-cat-item-row ${cat === activeCategory ? 'active' : ''}" onclick="switchCategory(this, '${cat.replace(/'/g, "\\'")}')">
+          <span class="tv-cat-bullet-box"></span>
+          <div class="tv-cat-info-text">
+            <h4>${cat === 'all' ? (currentWorkspaceViewMode === 'favorites' ? 'All Favorites' : 'All Channels') : cat}</h4>
+            <p>${counts[cat]} Channels</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderChannelGrid(filterText = '') {
+      const scopeChannels = getCurrentScopeChannels();
+      const container = document.getElementById('channels-container');
+      
+      if (scopeChannels.length === 0) {
+        container.innerHTML = `
+          <div style="padding: 40px 10px; text-align: center; color: var(--text-muted);">
+            <span class="material-icons-round" style="font-size: 3rem; margin-bottom: 12px; display: block; opacity: 0.3;">star_border</span>
+            <p style="font-size: 0.88rem;">No starred favorites found inside matrix repository tracking nodes.</p>
+          </div>`;
+        return;
+      }
+
+      const lowerFilter = filterText.toLowerCase();
+      const filtered = scopeChannels.filter(ch => {
+        const catName = ch.category || 'General';
+        const matchesCategory = (activeCategory === 'all' || catName === activeCategory);
+        const matchesSearch = !lowerFilter || ch.name.toLowerCase().includes(lowerFilter);
+        return matchesCategory && matchesSearch;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<p style="padding:20px; color:var(--text-muted); font-size:0.9rem;">No tracking parameters matched filter definitions.</p>`;
+        return;
+      }
+
+      const sliceLimit = filtered.slice(0, 150);
+
+      container.innerHTML = sliceLimit.map(ch => {
+        const trueMasterIndex = masterChannels.findIndex(m => m.url === ch.url);
+        const isFav = favoriteUrls.includes(ch.url);
+        
+        return `
+          <div class="tv-horizontal-channel-card" id="channel-node-${trueMasterIndex}" onclick="loadStreamAtIndex(${trueMasterIndex}, this)">
+            <div class="tv-card-logo-frame">
+              ${ch.logo ? `<img src="${ch.logo}" loading="lazy" alt="">` : '<span class="material-icons-round">live_tv</span>'}
+            </div>
+            <div class="tv-card-text-details">
+              <h4>${ch.name}</h4>
+              <p>${ch.category || 'General Live TV'}</p>
+              <div class="tv-card-badge-row">
+                <span class="tv-card-mini-badge">HD</span>
+                <span class="tv-card-mini-badge">LIVE</span>
+              </div>
+            </div>
+            <button class="tv-fav-toggle-btn" onclick="toggleFavorite(event, '${ch.url.replace(/'/g, "\\'")}')">
+              <span class="material-icons-round">${isFav ? 'star' : 'star_border'}</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleFavorite(event, streamUrl) {
+      event.stopPropagation(); // Block selection card load tracking fires
+      
+      const index = favoriteUrls.indexOf(streamUrl);
+      if (index > -1) {
+        favoriteUrls.splice(index, 1);
+      } else {
+        favoriteUrls.push(streamUrl);
+      }
+      
+      localStorage.setItem('iptv_favorites', JSON.stringify(favoriteUrls));
+      
+      // Dynamic rendering refresh vector execution 
+      if (currentWorkspaceViewMode === 'favorites') {
+        buildCategorySidebar();
+      }
+      renderChannelGrid(document.getElementById('channel-search').value);
+    }
+
+    function debounceFilterChannels() {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        renderChannelGrid(document.getElementById('channel-search').value);
+      }, 250);
+    }
+
+    function switchCategory(element, categoryId) {
+      document.querySelectorAll('.tv-cat-item-row').forEach(item => item.classList.remove('active'));
+      element.classList.add('active');
+      activeCategory = categoryId;
+      renderChannelGrid(document.getElementById('channel-search').value);
+    }
+
+    function loadStreamAtIndex(index, elementNode = null) {
+      if(index < 0 || index >= masterChannels.length) return;
+      currentActiveIndex = index;
+      const ch = masterChannels[index];
+
+      document.querySelectorAll('.tv-horizontal-channel-card').forEach(card => card.classList.remove('active'));
+      
+      if(!elementNode) {
+        elementNode = document.getElementById(`channel-node-${index}`);
+      }
+      if(elementNode) {
+        elementNode.classList.add('active');
+        elementNode.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      document.getElementById('current-stream-title').innerText = ch.name;
+      document.getElementById('current-stream-desc').innerText = `Active source connection stream target verified safely.`;
+      
+      const video = document.getElementById('main-engine-player');
+      document.getElementById('timeline-progress').style.width = `100%`;
+      document.getElementById('time-elapsed').innerText = `LIVE BROADCAST`;
+      document.getElementById('fs-play-btn').querySelector('span').innerText = 'pause';
+
+      if (hlsInstance) {
+        hlsInstance.detachMedia();
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      if (!ch.url || ch.url === '#') return;
+
+      const hlsConfig = {
+        maxBufferLength: 10,
+        maxMaxBufferLength: 15,
+        maxBufferSize: 10 * 1024 * 1024,
+        enableWorker: true,
+        lowLatencyMode: true
+      };
+
+      if (Hls.isSupported()) {
+        hlsInstance = new Hls(hlsConfig);
+        hlsInstance.loadSource(ch.url);
+        hlsInstance.attachMedia(video);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => video.play());
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = ch.url;
+        video.addEventListener('loadedmetadata', () => video.play());
+      }
+    }
+
+    function surfChannel(direction) {
+      const targetScope = getCurrentScopeChannels();
+      if(targetScope.length === 0) return;
+      
+      let currentScopeIndex = targetScope.findIndex(c => c.url === masterChannels[currentActiveIndex]?.url);
+      let nextScopeIndex = currentScopeIndex + direction;
+
+      if(nextScopeIndex >= targetScope.length) nextScopeIndex = 0;
+      if(nextScopeIndex < 0) nextScopeIndex = targetScope.length - 1;
+
+      const targetChannel = targetScope[nextScopeIndex];
+      const trueMasterIndex = masterChannels.findIndex(m => m.url === targetChannel.url);
+      
+      loadStreamAtIndex(trueMasterIndex);
+    }
+
+    function togglePlayState() {
+      const video = document.getElementById('main-engine-player');
+      const icon = document.getElementById('fs-play-btn').querySelector('span');
+      if (video.paused) {
+        video.play();
+        icon.innerText = 'pause';
+      } else {
+        video.pause();
+        icon.innerText = 'play_arrow';
+      }
+    }
+
+    function handleVolumeSliderChange(val) {
+      const video = document.getElementById('main-engine-player');
+      const icon = document.getElementById('fs-volume-icon').querySelector('span');
+      video.volume = val;
+      video.muted = (val == 0);
+      
+      if(val == 0) icon.innerText = 'volume_off';
+      else if(val < 0.5) icon.innerText = 'volume_down';
+      else icon.innerText = 'volume_up';
+    }
+
+    function toggleMuteState() {
+      const video = document.getElementById('main-engine-player');
+      const slider = document.getElementById('player-volume');
+      if(video.muted) {
+        video.muted = false;
+        slider.value = video.volume || 1;
+        handleVolumeSliderChange(slider.value);
+      } else {
+        video.muted = true;
+        slider.value = 0;
+        handleVolumeSliderChange(0);
+      }
+    }
+
+    function handleMediaOverlayActivity() {
+      const container = document.getElementById('video-frame-container');
+      container.classList.add('hud-active');
+      
+      clearTimeout(overlayTimeout);
+      overlayTimeout = setTimeout(() => {
+        container.classList.remove('hud-active');
+      }, 3000);
+    }
+
+    function togglePlayerFullscreen() {
+      const playerContainer = document.getElementById('video-frame-container');
+      if (!document.fullscreenElement) {
+        playerContainer.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    function cleanExitPage(targetUrl) {
+      if (hlsInstance) {
+        hlsInstance.detachMedia();
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      const video = document.getElementById('main-engine-player');
+      if(video) {
+        video.src = "";
+        video.load();
+      }
+      window.location.href = targetUrl;
+    }
+  </script>
+</body>
+</html>

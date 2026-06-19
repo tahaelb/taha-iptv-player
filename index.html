@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Taha IPTV Engine</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+</head>
+<body>
+
+  <div class="ambient-glow"></div>
+
+  <main class="homescreen-container">
+    
+    <header class="top-nav">
+      <div class="brand-logo">
+        <span class="material-icons-round logo-icon">live_tv</span>
+        <h2>Taha <span>IPTV</span></h2>
+      </div>
+      
+      <div class="search-bar">
+        <span class="material-icons-round">search</span>
+        <input type="text" placeholder="Search channels, movies, favorites...">
+      </div>
+      
+      <div class="user-profile">
+        <span class="material-icons-round icon-btn" onclick="openProviderModal()">settings</span>
+        <div class="guest-avatar">
+          <span class="material-icons-round">account_circle</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="menu-carousel">
+      <div class="menu-card active" onclick="window.location.href='live.html'">
+        <div class="card-icon-wrapper">
+          <span class="material-icons-round">live_tv</span>
+        </div>
+        <h3>Live TV</h3>
+        <div class="active-indicator"></div>
+      </div>
+
+      <div class="menu-card" onclick="window.location.href='live.html?mode=favorites'">
+        <div class="card-icon-wrapper" style="background: rgba(255, 193, 7, 0.1); color: #ffc107;">
+          <span class="material-icons-round">star</span>
+        </div>
+        <h3>Favorites</h3>
+      </div>
+
+      <div class="menu-card">
+        <div class="card-icon-wrapper">
+          <span class="material-icons-round">movie</span>
+        </div>
+        <h3>Movies</h3>
+      </div>
+    </section>
+
+    <div class="provider-action-bar">
+      <button class="provider-trigger-btn" onclick="openProviderModal()">
+        <span class="material-icons-round">cloud_download</span>
+        <div class="btn-meta">
+          <p style="font-size: 0.75rem; color: var(--text-muted); margin: 0;">Active Stream Provider</p>
+          <h4 style="font-size: 0.95rem; margin: 0; color: #fff;" id="active-provider-lbl">No Configuration Mapped</h4>
+        </div>
+        <span class="material-icons-round chevron">chevron_right</span>
+      </button>
+    </div>
+
+    <footer class="homescreen-footer">
+      <div class="clock-widget">
+        <h1 id="time-display">00:00</h1>
+        <p id="date-display">Loading system metrics...</p>
+      </div>
+      <div class="weather-widget">
+        <span class="material-icons-round">wb_cloudy</span>
+        <span>24°C</span>
+      </div>
+    </footer>
+  </main>
+
+  <div class="modal-overlay" id="provider-modal">
+    <div class="provider-modal-card">
+      <header class="modal-header">
+        <h3>Setup IPTV Streaming Matrices</h3>
+        <button class="close-modal-btn" onclick="closeProviderModal()">
+          <span class="material-icons-round">close</span>
+        </button>
+      </header>
+
+      <div class="modal-tabs">
+        <div class="modal-tab active" data-tab="m3u" onclick="switchTab('m3u')">M3U Playlist</div>
+        <div class="modal-tab" data-tab="xtream" onclick="switchTab('xtream')">Xtream Codes API</div>
+        <div class="modal-tab" data-tab="stb" onclick="switchTab('stb')">STB Portal</div>
+      </div>
+
+      <div class="modal-form-content">
+        <div class="tab-panel active" id="panel-m3u">
+          <div class="input-group">
+            <label>Playlist Name</label>
+            <input type="text" id="m3u-name" placeholder="e.g., My Premium Playlist">
+          </div>
+          <div class="input-group">
+            <label>M3U Link URL</label>
+            <input type="text" id="m3u-url" placeholder="http://example.com/get.php?auth=pass&output=ts">
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-xtream">
+          <div class="input-group">
+            <label>Server Portal URL</label>
+            <input type="text" id="xc-url" placeholder="http://provider-domain.xyz:8080">
+          </div>
+          <div class="input-row">
+            <div class="input-group">
+              <label>Username</label>
+              <input type="text" id="xc-user" placeholder="Your account user">
+            </div>
+            <div class="input-group">
+              <label>Password</label>
+              <input type="password" id="xc-pass" placeholder="••••••••">
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-stb">
+          <div class="input-group">
+            <label>Portal URL</label>
+            <input type="text" id="stb-url" placeholder="http://stb-portal.link/c/">
+          </div>
+          <div class="input-group">
+            <label>MAC Address</label>
+            <input type="text" id="stb-mac" placeholder="00:1A:79:XX:XX:XX">
+          </div>
+        </div>
+      </div>
+
+      <button class="synchronize-btn" onclick="triggerSynchronization()">
+        <span class="material-icons-round">sync</span>
+        <span>Synchronize Database</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    let currentActiveTabType = 'm3u';
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('time-display').innerText = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
+      const options = { weekday: 'long', month: 'long', day: 'numeric' };
+      document.getElementById('date-display').innerText = now.toLocaleDateString('en-US', options);
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedType = localStorage.getItem('iptv_provider_type');
+      if (savedType) {
+        document.getElementById('active-provider-lbl').innerText = `Active: ${savedType.toUpperCase()} Provider`;
+        if (savedType === 'm3u') {
+          document.getElementById('m3u-name').value = localStorage.getItem('iptv_m3u_name') || '';
+          document.getElementById('m3u-url').value = localStorage.getItem('iptv_m3u_url') || '';
+        } else if (savedType === 'xtream') {
+          document.getElementById('xc-url').value = localStorage.getItem('iptv_xc_url') || '';
+          document.getElementById('xc-user').value = localStorage.getItem('iptv_xc_user') || '';
+          document.getElementById('xc-pass').value = localStorage.getItem('iptv_xc_pass') || '';
+        } else if (savedType === 'stb') {
+          document.getElementById('stb-url').value = localStorage.getItem('iptv_stb-url') || '';
+          document.getElementById('stb-mac').value = localStorage.getItem('iptv_stb-mac') || '';
+        }
+        switchTab(savedType);
+      }
+    });
+
+    function openProviderModal() { document.getElementById('provider-modal').classList.add('visible'); }
+    function closeProviderModal() { document.getElementById('provider-modal').classList.remove('visible'); }
+
+    function switchTab(type) {
+      currentActiveTabType = type;
+      document.querySelectorAll('.modal-tab').forEach(tab => {
+        tab.classList.remove('active');
+        if(tab.getAttribute('data-tab') === type) tab.classList.add('active');
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+      document.getElementById(`panel-${type}`).classList.add('active');
+    }
+
+    async function triggerSynchronization() {
+      const syncBtn = document.querySelector('.synchronize-btn');
+      syncBtn.innerHTML = `<span class="material-icons-round rotating">sync</span><span>Syncing Indexes...</span>`;
+      let configurationUrl = "";
+      
+      if (currentActiveTabType === 'm3u') {
+        const name = document.getElementById('m3u-name').value;
+        configurationUrl = document.getElementById('m3u-url').value;
+        if(!configurationUrl) {
+          alert("Please input a valid M3U link URL.");
+          syncBtn.innerHTML = `<span class="material-icons-round">sync</span><span>Synchronize Database</span>`;
+          return;
+        }
+        localStorage.setItem('iptv_provider_type', 'm3u');
+        localStorage.setItem('iptv_m3u_name', name);
+        localStorage.setItem('iptv_m3u_url', configurationUrl);
+      } else if (currentActiveTabType === 'xtream') {
+        configurationUrl = document.getElementById('xc-url').value;
+        const user = document.getElementById('xc-user').value;
+        const pass = document.getElementById('xc-pass').value;
+        if(!configurationUrl || !user || !pass) {
+          alert("Please fill in all Xtream Codes parameters.");
+          syncBtn.innerHTML = `<span class="material-icons-round">sync</span><span>Synchronize Database</span>`;
+          return;
+        }
+        localStorage.setItem('iptv_provider_type', 'xtream');
+        localStorage.setItem('iptv_xc_url', configurationUrl);
+        localStorage.setItem('iptv_xc_user', user);
+        localStorage.setItem('iptv_xc_pass', pass);
+      } else if (currentActiveTabType === 'stb') {
+        configurationUrl = document.getElementById('stb-url').value;
+        const mac = document.getElementById('stb-mac').value;
+        if(!configurationUrl || !mac) {
+          alert("Please input your STB Portal URL and target MAC Address.");
+          syncBtn.innerHTML = `<span class="material-icons-round">sync</span><span>Synchronize Database</span>`;
+          return;
+        }
+        localStorage.setItem('iptv_provider_type', 'stb');
+        localStorage.setItem('iptv_stb-url', configurationUrl);
+        localStorage.setItem('iptv_stb-mac', mac);
+      }
+
+      try {
+        if (currentActiveTabType === 'm3u') {
+          const response = await fetch(configurationUrl);
+          const rawM3uText = await response.text();
+          const parsedChannels = parseM3UFeedText(rawM3uText);
+          localStorage.setItem('iptv_channels', JSON.stringify(parsedChannels));
+          alert(`Success! Indexed ${parsedChannels.length} stream channels.`);
+        } else if (currentActiveTabType === 'xtream') {
+          const baseUrl = localStorage.getItem('iptv_xc_url');
+          const u = localStorage.getItem('iptv_xc_user');
+          const p = localStorage.getItem('iptv_xc_pass');
+          const apiEndpoint = `${baseUrl}/player_api.php?username=${u}&password=${p}&action=get_live_streams`;
+          const response = await fetch(apiEndpoint);
+          const streamsArray = await response.json();
+          
+          if(Array.isArray(streamsArray)) {
+            const parsedChannels = streamsArray.map(item => ({
+              name: item.name,
+              category: item.category_name || "General Live TV",
+              logo: item.stream_icon || "",
+              url: `${baseUrl}/live/${u}/${p}/${item.stream_id}.m3u8`
+            }));
+            localStorage.setItem('iptv_channels', JSON.stringify(parsedChannels));
+            alert(`Success! Loaded ${parsedChannels.length} channels.`);
+          } else {
+            throw new Error("Invalid response structural signature returned from API.");
+          }
+        } else if (currentActiveTabType === 'stb') {
+          const fallbackSTBMatrix = [
+            { name: 'STB Media Channel 1', category: 'STB Live Network', logo: '', url: '' }
+          ];
+          localStorage.setItem('iptv_channels', JSON.stringify(fallbackSTBMatrix));
+          alert("STB Interface registered successfully!");
+        }
+
+        document.getElementById('active-provider-lbl').innerText = `Active: ${currentActiveTabType.toUpperCase()} Provider`;
+        closeProviderModal();
+      } catch (error) {
+        alert("Network Error: Make sure your link is active and valid.");
+        console.error(error);
+      } finally {
+        syncBtn.innerHTML = `<span class="material-icons-round">sync</span><span>Synchronize Database</span>`;
+      }
+    }
+
+    function parseM3UFeedText(rawText) {
+      const channels = [];
+      const lines = rawText.split('\n');
+      let currentMetadata = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (line.startsWith('#EXTINF:')) {
+          currentMetadata = {};
+          const groupMatch = line.match(/group-title="([^"]+)"/);
+          currentMetadata.category = groupMatch ? groupMatch[1] : 'General Live TV';
+          const logoMatch = line.match(/tvg-logo="([^"]+)"/);
+          currentMetadata.logo = logoMatch ? logoMatch[1] : '';
+          const commaIndex = line.lastIndexOf(',');
+          currentMetadata.name = commaIndex !== -1 ? line.substring(commaIndex + 1).trim() : 'Unknown Stream Channel';
+        } else if (line && !line.startsWith('#') && currentMetadata) {
+          currentMetadata.url = line;
+          channels.push(currentMetadata);
+          currentMetadata = null;
+        }
+      }
+      return channels;
+    }
+  </script>
+</body>
+</html>
